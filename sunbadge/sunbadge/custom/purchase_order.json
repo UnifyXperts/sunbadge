@@ -201,7 +201,7 @@
    "field_name": "naming_series",
    "idx": 0,
    "is_system_generated": 1,
-   "modified": "2026-07-31 02:31:23.026797",
+   "modified": "2026-12-01 15:28:18.783914",
    "modified_by": "Administrator",
    "module": null,
    "name": "Purchase Order-naming_series-options",
@@ -209,7 +209,7 @@
    "property": "options",
    "property_type": "Text",
    "row_name": null,
-   "value": "PUR-ORD-.YYYY.-"
+   "value": "PO-.YY.-.####\nPUR-ORD-.YYYY.-"
   },
   {
    "_assign": null,
@@ -279,6 +279,29 @@
    "property_type": "Check",
    "row_name": null,
    "value": "0"
+  },
+  {
+   "_assign": null,
+   "_comments": null,
+   "_liked_by": null,
+   "_user_tags": null,
+   "creation": "2026-12-01 15:28:18.783914",
+   "default_value": null,
+   "doc_type": "Purchase Order",
+   "docstatus": 0,
+   "doctype_or_field": "DocField",
+   "field_name": "naming_series",
+   "idx": 0,
+   "is_system_generated": 1,
+   "modified": "2026-12-01 15:28:18.783914",
+   "modified_by": "Administrator",
+   "module": null,
+   "name": "Purchase Order-naming_series-default",
+   "owner": "Administrator",
+   "property": "default",
+   "property_type": "Text",
+   "row_name": null,
+   "value": "PO-.YY.-.####"
   }
  ],
  "sync_on_migrate": 1
