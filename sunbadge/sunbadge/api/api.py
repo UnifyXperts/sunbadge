@@ -1220,12 +1220,16 @@ def rollback_traveler(sales_order):
                         work_order,
                         force=1
                     )
-    frappe.db.set_value(
-        "Sales Order",
-        sales_order,
-        "workflow_state",
-        "Cancelled"
-    )
+
+        traveler = frappe.get_doc("Traveler", traveler_name)
+        if traveler.docstatus == 1:
+            # Submitted Sales Invoices / Delivery Notes keep their link to the cancelled Traveler.
+            traveler.flags.ignore_links = True
+            traveler.cancel()
+
+    sales_order_doc = frappe.get_doc("Sales Order", sales_order)
+    sales_order_doc.workflow_state = "Cancelled"
+    sales_order_doc.cancel()
 
     frappe.db.commit()
 
