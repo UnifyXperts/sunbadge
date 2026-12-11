@@ -148,7 +148,13 @@ doctype_list_js = {
 # ---------------
 # Hook on document methods and events
 
-fixtures=["Order Status"]
+fixtures = [
+    {	"dt": "Order Status"	},
+    {
+        "dt": "Custom Icon",
+        "filters": [["name", "=", "sunbadge"]]
+    }
+]
 
 doc_events = {
     

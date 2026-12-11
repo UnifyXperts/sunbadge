@@ -1,0 +1,24 @@
+{
+ "app": "sunbadge",
+ "creation": "2026-12-10 21:07:10.150122",
+ "docstatus": 0,
+ "doctype": "Dock",
+ "idx": 0,
+ "items": [
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "sunbadge",
+   "link_to": "Sunbadge",
+   "link_type": "Sidebar",
+   "title": "Sunbadge"
+  }
+ ],
+ "modified": "2026-12-10 21:10:53.722350",
+ "modified_by": "Administrator",
+ "mount_on": "erpnext",
+ "name": "sunbadge",
+ "owner": "Administrator",
+ "standard": 1,
+ "user": ""
+}
