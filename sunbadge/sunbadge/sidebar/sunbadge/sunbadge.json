@@ -116,9 +116,27 @@
    "open_in_new_tab": 1,
    "show_arrow": 0,
    "type": "Link"
+  },
+  {
+   "added": 0,
+   "child": 0,
+   "collapsible": 1,
+   "hidden": 0,
+   "icon": "list-alt",
+   "indent": 0,
+   "is_default_module": 0,
+   "item_type": "Workspace",
+   "keep_closed": 0,
+   "label": "CRM Desk",
+   "link_doctype": "Workspace",
+   "link_to": "CRM",
+   "link_type": "Workspace",
+   "open_in_new_tab": 1,
+   "show_arrow": 0,
+   "type": "Link"
   }
  ],
- "modified": "2026-12-10 21:39:38.094995",
+ "modified": "2026-12-14 02:31:59.773332",
  "modified_by": "Administrator",
  "module": "Sunbadge",
  "name": "Sunbadge",
