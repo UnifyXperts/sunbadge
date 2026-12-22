@@ -17,7 +17,7 @@
   "order_status",
   "customer",
   "customer_name",
-  "gauge_note",
+  "order_notes",
   "is_repair_",
   "column_break_7",
   "transaction_date",
@@ -422,11 +422,6 @@
    "reqd": 1
   },
   {
-   "fieldname": "gauge_note",
-   "fieldtype": "Small Text",
-   "label": "Gauge Note"
-  },
-  {
    "fieldname": "sales_order",
    "fieldtype": "Link",
    "label": "Sales Order",
@@ -474,12 +469,18 @@
    "fieldname": "custom_html",
    "fieldtype": "HTML",
    "label": "Custom HTML"
+  },
+  {
+   "fieldname": "order_notes",
+   "fieldtype": "Small Text",
+   "label": "Order Note's"
   }
  ],
  "grid_page_length": 50,
  "icon": "fa fa-file-text",
  "idx": 105,
  "is_submittable": 1,
+ "link_display_mode": "Search",
  "links": [
   {
    "link_doctype": "Sales Invoice",
@@ -494,7 +495,7 @@
    "link_fieldname": "custom_traveler"
   }
  ],
- "modified": "2026-09-09 21:50:50.101361",
+ "modified": "2026-12-21 22:17:20.133660",
  "modified_by": "Administrator",
  "module": "Sunbadge",
  "name": "Traveler",

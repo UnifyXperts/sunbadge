@@ -193,7 +193,9 @@ frappe.ui.form.on("Sales Order", {
             return;
         }
 
-        let missing_bom = frm.doc.items.some(row => !row.bom_no);
+        let missing_bom = frm.doc.items.some(
+            row => row.is_stock_item && !row.bom_no
+        );
 
         if (missing_bom && !frm.doc.custom_direct_sales) {
 

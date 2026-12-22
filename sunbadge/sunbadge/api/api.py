@@ -30,11 +30,20 @@ def auto_manufacture_from_traveler(doc, method=None):
         # -----------------------------
         # VALIDATIONS
         # -----------------------------
-        if not bom and not doc.is_repair_:
+        is_stock_item = frappe.db.get_value(
+            "Item",
+            item_code,
+            "is_stock_item"
+        )
+
+        if not bom and is_stock_item and not doc.is_repair_:
             frappe.throw(f"BOM missing for item {item_code}")
 
         if not qty or qty <= 0:
             frappe.throw(f"Invalid quantity for item {item_code}")
+
+        if not is_stock_item:
+            continue
 
         # -----------------------------
         # SKIP if already linked (important)
@@ -149,6 +158,15 @@ def auto_create_stockentry(traveler_name):
 
         wo_name = item.get("work_order")
         qty = item.get("quantity") or item.get("qty")
+
+        is_stock_item = frappe.db.get_value(
+            "Item",
+            item.item_code,
+            "is_stock_item"
+        )
+
+        if not is_stock_item:
+            continue
 
         if not wo_name:
             frappe.throw(f"Work Order not found for item {item.item_code}")
