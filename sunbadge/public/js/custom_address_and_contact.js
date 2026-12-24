@@ -1,7 +1,3 @@
-
-
-
-
 frappe.provide("sunbadge.contacts");
 
 if (frappe.templates.contact_list) {
@@ -24,7 +20,7 @@ $.extend(sunbadge.contacts, {
 	},
 
 	render_address_and_contact: function (frm) {
-        console.log("🔥 SUNBADGE CUSTOM RENDERER RUNNING");
+		console.log("🔥 SUNBADGE CUSTOM RENDERER RUNNING");
 
 		const items = [
 			{
@@ -105,7 +101,7 @@ function new_record(doctype, frm) {
 	};
 
 	if (frappe.boot.enable_address_autocompletion === 1 && doctype === "Address") {
-        console.log("Address Autocomplete Dialog");
+		console.log("Address Autocomplete Dialog");
 		new frappe.ui.AddressAutocompleteDialog({
 			title: __("New Address"),
 			link_doctype: frm.doc.doctype,

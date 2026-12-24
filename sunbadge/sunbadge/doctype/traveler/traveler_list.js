@@ -1,211 +1,178 @@
-frappe.listview_settings['Traveler'] = {
-    add_fields: [
-        "executed_status",
-        "order_status"
-    ],
-    refresh(listview) {
+frappe.listview_settings["Traveler"] = {
+	add_fields: ["executed_status", "order_status"],
+	refresh(listview) {
+		setTimeout(() => {
+			listview.page.actions.find('[data-label="Edit"]').parent().remove();
 
-        setTimeout(() => {
+			listview.page.add_action_item(__("Edit"), async () => {
+				let selected_docs = listview.get_checked_items();
 
-            listview.page.actions
-                .find('[data-label="Edit"]')
-                .parent()
-                .remove();
+				if (!selected_docs.length) {
+					frappe.msgprint(__("Please select at least one record"));
+					return;
+				}
 
-            listview.page.add_action_item(__('Edit'), async () => {
+				const settings_response = await frappe.call({
+					method: "frappe.client.get",
+					args: {
+						doctype: "Sunbadge Setting",
+						name: "Sunbadge Setting",
+					},
+				});
 
-                let selected_docs = listview.get_checked_items();
+				const settings = settings_response.message;
 
-                if (!selected_docs.length) {
-                    frappe.msgprint(__('Please select at least one record'));
-                    return;
-                }
+				const work_order_status = settings.status_to_complete_work_order;
 
-                const settings_response = await frappe.call({
-                    method: "frappe.client.get",
-                    args: {
-                        doctype: "Sunbadge Setting",
-                        name: "Sunbadge Setting"
-                    }
-                });
+				const invoice_status = settings.status_to_create_sales_invoice;
 
-                const settings = settings_response.message;
+				const stock_transfer_status = settings.status_to_issue_raw_material;
 
-                const work_order_status =
-                    settings.status_to_complete_work_order;
+				const work_order_limit = work_order_status
+					? parseInt(work_order_status.split("-")[0].trim())
+					: 0;
 
-                const invoice_status =
-                    settings.status_to_create_sales_invoice;
+				const invoice_limit = invoice_status
+					? parseInt(invoice_status.split("-")[0].trim())
+					: 0;
 
-                const stock_transfer_status =
-                    settings.status_to_issue_raw_material;
+				const stock_transfer_limit = stock_transfer_status
+					? parseInt(stock_transfer_status.split("-")[0].trim())
+					: 0;
 
-                const work_order_limit = work_order_status
-                    ? parseInt(work_order_status.split("-")[0].trim())
-                    : 0;
+				let invalid_docs = selected_docs.filter((doc) => {
+					let status = doc.order_status
+						? parseInt(doc.order_status.split("-")[0].trim())
+						: 0;
 
-                const invoice_limit = invoice_status
-                    ? parseInt(invoice_status.split("-")[0].trim())
-                    : 0;
+					return status === work_order_limit || status === invoice_limit;
+				});
 
-                const stock_transfer_limit = stock_transfer_status
-                    ? parseInt(stock_transfer_status.split("-")[0].trim())
-                    : 0;
+				if (invalid_docs.length) {
+					frappe.msgprint({
+						title: __("Not Allowed"),
+						message: __(
+							`Records with status ${work_order_status} or ${invoice_status} cannot be updated`
+						),
+						indicator: "red",
+					});
 
-                let invalid_docs = selected_docs.filter(doc => {
+					return;
+				}
 
-                    let status = doc.order_status
-                        ? parseInt(doc.order_status.split("-")[0].trim())
-                        : 0;
+				let d = new frappe.ui.Dialog({
+					title: __("Bulk Update Status"),
 
-                    return (
-                        status === work_order_limit ||
-                        status === invoice_limit
-                    );
-                });
+					fields: [
+						{
+							label: __("Order Status"),
+							fieldname: "order_status",
+							fieldtype: "Link",
+							options: "Order Status",
+							reqd: 1,
 
-                if (invalid_docs.length) {
+							get_query() {
+								return {
+									filters: [
+										[
+											"Order Status",
+											"name",
+											"not like",
+											`%${work_order_limit}%`,
+										],
+										["Order Status", "name", "not like", `%${invoice_limit}%`],
+										[
+											"Order Status",
+											"name",
+											"not like",
+											`%${stock_transfer_limit}%`,
+										],
+										["Order Status", "name", "not like", `%${270}%`],
+									],
+								};
+							},
+						},
+					],
 
-                    frappe.msgprint({
-                        title: __('Not Allowed'),
-                        message: __(
-                            `Records with status ${work_order_status} or ${invoice_status} cannot be updated`
-                        ),
-                        indicator: 'red'
-                    });
+					primary_action_label: __("Update"),
 
-                    return;
-                }
+					async primary_action(values) {
+						let selected_status = values.order_status
+							? parseInt(values.order_status.split("-")[0].trim())
+							: 0;
 
-                let d = new frappe.ui.Dialog({
-                    title: __('Bulk Update Status'),
+						if (
+							selected_status === work_order_limit ||
+							selected_status === invoice_limit
+						) {
+							frappe.msgprint({
+								title: __("Not Allowed"),
+								message: __(
+									`You cannot update status to ${work_order_status} or ${invoice_status}`
+								),
+								indicator: "red",
+							});
 
-                    fields: [
-                        {
-                            label: __('Order Status'),
-                            fieldname: 'order_status',
-                            fieldtype: 'Link',
-                            options: 'Order Status',
-                            reqd: 1,
+							return;
+						}
+						let selected_docs = listview.get_checked_items();
 
-                            get_query() {
-                                return {
-                                    filters: [
-                                        [
-                                            'Order Status',
-                                            'name',
-                                            'not like',
-                                            `%${work_order_limit}%`
-                                        ],
-                                        [
-                                            'Order Status',
-                                            'name',
-                                            'not like',
-                                            `%${invoice_limit}%`
-                                        ],
-                                        [
-                                            'Order Status',
-                                            'name',
-                                            'not like',
-                                            `%${stock_transfer_limit}%`
-                                        ],
-                                        [
-                                            'Order Status',
-                                            'name',
-                                            'not like',
-                                            `%${270}%`
-                                        ]
-                                    ]
-                                };
-                            }
-                        }
-                    ],
+						let blocked_docs = selected_docs.filter((doc) => {
+							let executed_status = doc.executed_status
+								? doc.executed_status
+										.split(",")
+										.map((d) => parseInt(d.split("-")[0].trim()))
+										.filter(Boolean)
+								: [];
 
-                    primary_action_label: __('Update'),
+							console.log(
+								!executed_status.includes(stock_transfer_limit) &&
+									selected_status > stock_transfer_limit
+							);
+							return (
+								!executed_status.includes(stock_transfer_limit) &&
+								selected_status > stock_transfer_limit
+							);
+						});
 
-                    async primary_action(values) {
+						if (blocked_docs.length) {
+							frappe.msgprint({
+								title: __("Not Allowed"),
+								message: __(
+									`Executed Status must reach ${stock_transfer_limit} before moving ahead`
+								),
+								indicator: "red",
+							});
 
-                        let selected_status = values.order_status
-                            ? parseInt(values.order_status.split("-")[0].trim())
-                            : 0;
+							return;
+						}
 
-                        if (
-                            selected_status === work_order_limit ||
-                            selected_status === invoice_limit
-                        ) {
+						let names = selected_docs.map((doc) => doc.name);
 
-                            frappe.msgprint({
-                                title: __('Not Allowed'),
-                                message: __(
-                                    `You cannot update status to ${work_order_status} or ${invoice_status}`
-                                ),
-                                indicator: 'red'
-                            });
+						// Bulk update all selected docs
+						for (let name of names) {
+							await frappe.call({
+								method: "frappe.client.set_value",
+								args: {
+									doctype: "Traveler",
+									name: name,
+									fieldname: {
+										order_status: values.order_status,
+									},
+								},
+							});
+						}
 
-                            return;
-                        }
-                        let selected_docs = listview.get_checked_items();
+						frappe.msgprint(__("Status Updated Successfully"));
 
-                        let blocked_docs = selected_docs.filter(doc => {
+						d.hide();
 
-                            let executed_status = doc.executed_status
-                                ? doc.executed_status
-                                    .split(",")
-                                    .map(d => parseInt(d.split("-")[0].trim()))
-                                    .filter(Boolean)
-                                : [];
+						listview.refresh();
+					},
+				});
 
-                            console.log(!executed_status.includes(stock_transfer_limit) &&
-                                selected_status > stock_transfer_limit)
-                            return (
-                                !executed_status.includes(stock_transfer_limit) &&
-                                selected_status > stock_transfer_limit
-                            );
-                        });
-
-                        if (blocked_docs.length) {
-
-                            frappe.msgprint({
-                                title: __('Not Allowed'),
-                                message: __(
-                                    `Executed Status must reach ${stock_transfer_limit} before moving ahead`
-                                ),
-                                indicator: 'red'
-                            });
-
-                            return;
-                        }
-
-                        let names = selected_docs.map(doc => doc.name);
-
-                        // Bulk update all selected docs
-                        for (let name of names) {
-
-                            await frappe.call({
-                                method: 'frappe.client.set_value',
-                                args: {
-                                    doctype: 'Traveler',
-                                    name: name,
-                                    fieldname: {
-                                        order_status: values.order_status
-                                    }
-                                }
-                            });
-                        }
-
-                        frappe.msgprint(__('Status Updated Successfully'));
-
-                        d.hide();
-
-                        listview.refresh();
-                    }
-                });
-
-                d.show();
-
-            });
-
-        }, 100);
-
-    }
+				d.show();
+			});
+		}, 100);
+	},
 };

@@ -1,40 +1,35 @@
 frappe.ui.form.on("Traveler", {
+	refresh: function (frm) {
+		if (frm.is_dirty()) {
+			setTimeout(() => {
+				frm.reload_doc();
+			}, 500);
+		}
 
-    refresh: function (frm) {
+		const wrapper = frm.fields_dict.custom_html?.wrapper;
 
-        if (frm.is_dirty()) {
+		if (!wrapper) return;
 
-            setTimeout(() => {
-                frm.reload_doc();
-            }, 500);
-        }
+		frappe.call({
+			method: "frappe.client.get",
+			args: {
+				doctype: "Sunbadge Setting",
+				name: "Sunbadge Setting",
+			},
+			callback: function (r) {
+				if (!r.message) return;
 
-        const wrapper = frm.fields_dict.custom_html?.wrapper;
+				const response = r.message;
 
-        if (!wrapper) return;
+				console.log(response);
 
-        frappe.call({
-            method: "frappe.client.get",
-            args: {
-                doctype: "Sunbadge Setting",
-                name: "Sunbadge Setting"
-            },
-            callback: function (r) {
+				let messages = [];
 
-                if (!r.message) return;
-
-                const response = r.message;
-
-                console.log(response);
-
-                let messages = [];
-
-                // -----------------------------------
-                // ENABLE CHECK
-                // -----------------------------------
-                if (!response.enabled) {
-
-                    messages.push(`
+				// -----------------------------------
+				// ENABLE CHECK
+				// -----------------------------------
+				if (!response.enabled) {
+					messages.push(`
                     <div style="
                         padding:10px;
                         margin-bottom:8px;
@@ -47,28 +42,22 @@ frappe.ui.form.on("Traveler", {
                             </a></b> is not enabled
                     </div>
                 `);
-                }
+				}
 
-                // -----------------------------------
-                // REQUIRED FIELDS
-                // -----------------------------------
-                const required_fields = [
-                    "status_to_complete_work_order",
-                    "status_to_create_sales_invoice",
-                    "status_to_issue_raw_material"
-                ];
+				// -----------------------------------
+				// REQUIRED FIELDS
+				// -----------------------------------
+				const required_fields = [
+					"status_to_complete_work_order",
+					"status_to_create_sales_invoice",
+					"status_to_issue_raw_material",
+				];
 
-                required_fields.forEach((field) => {
+				required_fields.forEach((field) => {
+					const value = response[field];
 
-                    const value = response[field];
-
-                    if (
-                        value === null ||
-                        value === undefined ||
-                        String(value).trim() === ""
-                    ) {
-
-                        messages.push(`
+					if (value === null || value === undefined || String(value).trim() === "") {
+						messages.push(`
                         <div style="
                             padding:10px;
                             margin-bottom:8px;
@@ -84,15 +73,14 @@ frappe.ui.form.on("Traveler", {
                             </a>
                         </div>
                     `);
-                    }
-                });
+					}
+				});
 
-                // -----------------------------------
-                // SUCCESS
-                // -----------------------------------
-                if (!messages.length) {
-
-                    messages.push(`
+				// -----------------------------------
+				// SUCCESS
+				// -----------------------------------
+				if (!messages.length) {
+					messages.push(`
                     <div style="
                         padding:10px;
                         background:#e8fff0;
@@ -104,84 +92,81 @@ frappe.ui.form.on("Traveler", {
                             </a> configured properly
                     </div>
                 `);
-                }
+				}
 
-                // -----------------------------------
-                // PUSH HTML
-                // -----------------------------------
-                $(wrapper).html(messages.join(""));
-            }
-        });
-    },
-    order_status: function (frm) {
-        if (!frm.doc.sales_order || !frm.doc.order_status) {
-            return;
-        }
+				// -----------------------------------
+				// PUSH HTML
+				// -----------------------------------
+				$(wrapper).html(messages.join(""));
+			},
+		});
+	},
+	order_status: function (frm) {
+		if (!frm.doc.sales_order || !frm.doc.order_status) {
+			return;
+		}
 
-        frappe.db.set_value(
-            "Sales Order",
-            frm.doc.sales_order,
-            "custom_order_status",
-            frm.doc.order_status
-        ).then(() => {
+		frappe.db
+			.set_value(
+				"Sales Order",
+				frm.doc.sales_order,
+				"custom_order_status",
+				frm.doc.order_status
+			)
+			.then(() => {
+				frappe.show_alert({
+					message: __("Sales Order status updated"),
+					indicator: "green",
+				});
+			});
 
-            frappe.show_alert({
-                message: __("Sales Order status updated"),
-                indicator: "green"
-            });
+		if (!frm.doc.order_status) return;
 
-        });
+		const order_status = frm.doc.order_status;
 
+		// -----------------------------
+		// EXTRACT STATUS CODE
+		// -----------------------------
+		const get_code = (status) => parseInt(status?.match(/^\d+/)?.[0]);
 
+		const order_status_code = get_code(order_status);
+		if (!order_status_code) return;
 
-        if (!frm.doc.order_status) return;
+		// -----------------------------
+		// PARSE executed_status
+		// -----------------------------
+		let executed = frm.doc.executed_status
+			? frm.doc.executed_status.split(",").map((s) => s.trim())
+			: [];
 
-        const order_status = frm.doc.order_status;
+		frappe.db.get_doc("Sunbadge Setting").then((settings) => {
+			const finish_status = settings.status_to_complete_work_order; // 260
+			const invoice_status = settings.status_to_create_sales_invoice; // 280
+			const material_issue_status = settings.status_to_issue_raw_material;
 
-        // -----------------------------
-        // EXTRACT STATUS CODE
-        // -----------------------------
-        const get_code = (status) => parseInt(status?.match(/^\d+/)?.[0]);
+			const finish_code = get_code(finish_status);
+			const invoice_code = get_code(invoice_status);
+			const material_issue_code = get_code(material_issue_status);
 
-        const order_status_code = get_code(order_status);
-        if (!order_status_code) return;
+			const is_sufficient_material_available = executed.some(
+				(s) => get_code(s) === material_issue_code
+			);
+			const is_finish_done = executed.some((s) => get_code(s) === finish_code);
+			const is_invoice_done = executed.some((s) => get_code(s) === invoice_code);
 
-        // -----------------------------
-        // PARSE executed_status
-        // -----------------------------
-        let executed = frm.doc.executed_status
-            ? frm.doc.executed_status.split(",").map(s => s.trim())
-            : [];
+			if (!is_finish_done && !frm.doc.is_repair_ && order_status_code > finish_code) {
+				frappe.throw({
+					title: "Manufacturing Not Completed",
+					message: "You cannot move ahead. Please complete manufacturing first.",
+				});
+			}
 
-        frappe.db.get_doc("Sunbadge Setting").then(settings => {
-
-            const finish_status = settings.status_to_complete_work_order;   // 260
-            const invoice_status = settings.status_to_create_sales_invoice; // 280
-            const material_issue_status = settings.status_to_issue_raw_material;
-
-            const finish_code = get_code(finish_status);
-            const invoice_code = get_code(invoice_status);
-            const material_issue_code = get_code(material_issue_status);
-
-
-            const is_sufficient_material_available = executed.some(s => get_code(s) === material_issue_code);
-            const is_finish_done = executed.some(s => get_code(s) === finish_code);
-            const is_invoice_done = executed.some(s => get_code(s) === invoice_code);
-
-            if (!is_finish_done && !frm.doc.is_repair_ && order_status_code > finish_code) {
-                frappe.throw({
-                    title: "Manufacturing Not Completed",
-                    message: "You cannot move ahead. Please complete manufacturing first."
-                });
-            }
-
-            // =====================================================
-            // 🔴 FULL ROLLBACK (Invoice + Manufacturing)
-            // =====================================================
-            if (order_status_code < finish_code && is_invoice_done) {
-
-                frappe.confirm(
-                    `
+			// =====================================================
+			// 🔴 FULL ROLLBACK (Invoice + Manufacturing)
+			// =====================================================
+			if (order_status_code < finish_code && is_invoice_done) {
+				frappe.confirm(
+					`
                     ⚠️ <b>Sales Invoice and Manufacturing have already been processed.</b><br><br>
                     This will:<br>
                     • Cancel the Sales Invoice<br>
@@ -190,889 +175,843 @@ frappe.ui.form.on("Traveler", {
 
                     Do you want to continue?
                     `,
-                    function () {
+					function () {
+						frappe
+							.call({
+								method: "sunbadge.sunbadge.api.api.cancel_sales_invoice",
+								args: {
+									traveler_name: frm.doc.name,
+								},
+								freeze: true,
+							})
+							.then(() => {
+								return frappe.call({
+									method: "sunbadge.sunbadge.api.api.reset_work_orders",
+									args: {
+										traveler_name: frm.doc.name,
+									},
+									freeze: true,
+								});
+							})
+							.then(() => {
+								let updated = executed.filter(
+									(s) => get_code(s) <= material_issue_code
+								);
 
-                        frappe.call({
-                            method: "sunbadge.sunbadge.api.api.cancel_sales_invoice",
-                            args: {
-                                traveler_name: frm.doc.name
-                            },
-                            freeze: true
-                        })
-                            .then(() => {
+								return frappe.db.set_value("Traveler", frm.doc.name, {
+									executed_status: updated.join(", "),
+									order_status: order_status,
+								});
+							})
+							.then(() => {
+								frappe.msgprint("Invoice + Manufacturing reverted.");
 
-                                return frappe.call({
-                                    method: "sunbadge.sunbadge.api.api.reset_work_orders",
-                                    args: {
-                                        traveler_name: frm.doc.name
-                                    },
-                                    freeze: true
-                                });
+								frm.reload_doc();
+							})
+							.catch((err) => {
+								console.error(err);
 
-                            })
-                            .then(() => {
+								frappe.msgprint({
+									title: __("Rollback Failed"),
+									indicator: "red",
+									message: err.message || __("An unexpected error occurred."),
+								});
+							});
+					},
+					function () {
+						frm.set_value("order_status", invoice_status);
+					}
+				);
 
-                                let updated = executed.filter(
-                                    s => get_code(s) <= material_issue_code
-                                );
+				return;
+			}
 
-
-                                return frappe.db.set_value(
-                                    "Traveler",
-                                    frm.doc.name,
-                                    {
-                                        executed_status: updated.join(", "),
-                                        order_status: order_status
-                                    }
-                                );
-
-                            })
-                            .then(() => {
-
-                                frappe.msgprint(
-                                    "Invoice + Manufacturing reverted."
-                                );
-
-                                frm.reload_doc();
-
-                            })
-                            .catch((err) => {
-
-                                console.error(err);
-
-                                frappe.msgprint({
-                                    title: __("Rollback Failed"),
-                                    indicator: "red",
-                                    message: err.message || __("An unexpected error occurred.")
-                                });
-
-                            });
-
-                    },
-                    function () {
-
-                        frm.set_value(
-                            "order_status",
-                            invoice_status
-                        );
-
-                    }
-                );
-
-                return;
-            }
-
-            // =====================================================
-            // 🟡 ROLLBACK ONLY MANUFACTURING
-            // =====================================================
-            if (order_status_code < finish_code && is_finish_done) {
-
-                frappe.confirm(
-                    `
+			// =====================================================
+			// 🟡 ROLLBACK ONLY MANUFACTURING
+			// =====================================================
+			if (order_status_code < finish_code && is_finish_done) {
+				frappe.confirm(
+					`
                     ⚠️ <b>This Work Order has already been processed.</b><br><br>
                     Do you want to reset the completed Work Order and remove the associated Stock Entries?<br><br>
                     `,
-                    function () {
+					function () {
+						frappe
+							.call({
+								method: "sunbadge.sunbadge.api.api.reset_work_orders",
+								args: { traveler_name: frm.doc.name },
+								freeze: true,
+							})
+							.then(() => {
+								let updated = executed.filter((s) => get_code(s) < finish_code);
 
-                        frappe.call({
-                            method: "sunbadge.sunbadge.api.api.reset_work_orders",
-                            args: { traveler_name: frm.doc.name },
-                            freeze: true
-                        }).then(() => {
+								frappe.msgprint("Manufacturing reverted.");
+								console.log(updated);
+								frappe.db
+									.set_value("Traveler", frm.doc.name, {
+										executed_status: updated.join(", "),
+										order_status: order_status,
+									})
+									.then(() => frm.reload_doc());
+							});
+					},
+					function () {
+						frm.set_value("order_status", finish_status);
+					}
+				);
 
-                            let updated = executed.filter(s => get_code(s) < finish_code);
+				return;
+			}
 
-                            frappe.msgprint("Manufacturing reverted.");
-                            console.log(updated)
-                            frappe.db.set_value("Traveler", frm.doc.name, {
-
-                                executed_status: updated.join(", "),
-                                order_status: order_status
-                            }).then(() => frm.reload_doc());
-                        });
-
-                    },
-                    function () {
-                        frm.set_value("order_status", finish_status);
-                    }
-                );
-
-                return;
-            }
-
-            // =====================================================
-            // 🟠 ROLLBACK ONLY INVOICE
-            // =====================================================
-            if (order_status_code < invoice_code && is_invoice_done) {
-
-                frappe.confirm(
-                    `
+			// =====================================================
+			// 🟠 ROLLBACK ONLY INVOICE
+			// =====================================================
+			if (order_status_code < invoice_code && is_invoice_done) {
+				frappe.confirm(
+					`
                     ⚠️ <b>A Sales Invoice has already been created for this Traveler.</b><br><br>
                         Continuing will cancel the existing Sales Invoice .<br><br>
                         Do you want to proceed?
                     `,
-                    function () {
-
-                        frappe.call({
-                            method: "sunbadge.sunbadge.api.api.cancel_sales_invoice",
-                            args: { traveler_name: frm.doc.name },
-                            freeze: true
-                        }).then(() => {
-
-                            let updated = executed.filter(s => get_code(s) < invoice_code);
-                            console.log(updated)
-                            frappe.msgprint("Invoice deleted.");
-
-                            frappe.db.set_value("Traveler", frm.doc.name, {
-                                executed_status: updated.join(", "),
-                                order_status: order_status
-                            }).then(() => frm.reload_doc());
-                        });
-
-                    },
-                    function () {
-                        frm.set_value("order_status", invoice_status);
-                    }
-                );
-
-                return;
-            }
-            if (
-                !is_sufficient_material_available &&
-                !frm.doc.is_repair_ &&
-                order_status_code > material_issue_code
-            ) {
-
-                frappe.throw({
-                    title: "Process Skipping Check",
-                    message:
-                        `You cannot move ahead. Please select status ${material_issue_code} and do the stock transfer if needed.`
-                });
-
-            }
-            // =====================================================
-            // 🔵 CHECK WIP STOCK BEFORE MANUFACTURING (250)
-            // =====================================================
-
-            //     if (
-            //         order_status_code == material_issue_code &&
-            //         order_status_code < finish_code &&
-            //         !frm.doc.is_repair_
-            //     ) {
-
-            //         frappe.db.get_value(
-            //             "Company",
-            //             frm.doc.company,
-            //             [
-            //                 "default_wip_warehouse"
-            //             ]
-
-            //         ).then((company_res) => {
-
-            //             let company_data =
-            //                 company_res.message || {};
-
-            //             let target_warehouse =
-            //                 company_data.default_wip_warehouse;
-
-            //             // -------------------------------------------------
-            //             // VALIDATION
-            //             // -------------------------------------------------
-
-            //             if (!target_warehouse) {
-
-            //                 frappe.throw(`
-            //             <div>
-
-            //                 <b style="color:red;">
-            //                     Default WIP Warehouse is not configured
-            //                     for Company:
-            //                 </b>
-
-            //                 <br><br>
-
-            //                 <b>
-            //                     ${frm.doc.company}
-            //                 </b>
-
-            //             </div>
-            //         `);
-
-            //                 return;
-            //             }
-
-            //             frappe.call({
-            //                 method: "frappe.client.get_list",
-            //                 args: {
-            //                     doctype: "Work Order",
-            //                     filters: {
-            //                         sales_order: frm.doc.sales_order,
-            //                         status: "Not Started"
-            //                     },
-            //                     fields: [
-            //                         "name",
-            //                         "source_warehouse"
-            //                     ]
-            //                 }
+					function () {
+						frappe
+							.call({
+								method: "sunbadge.sunbadge.api.api.cancel_sales_invoice",
+								args: { traveler_name: frm.doc.name },
+								freeze: true,
+							})
+							.then(() => {
+								let updated = executed.filter((s) => get_code(s) < invoice_code);
+								console.log(updated);
+								frappe.msgprint("Invoice deleted.");
+
+								frappe.db
+									.set_value("Traveler", frm.doc.name, {
+										executed_status: updated.join(", "),
+										order_status: order_status,
+									})
+									.then(() => frm.reload_doc());
+							});
+					},
+					function () {
+						frm.set_value("order_status", invoice_status);
+					}
+				);
+
+				return;
+			}
+			if (
+				!is_sufficient_material_available &&
+				!frm.doc.is_repair_ &&
+				order_status_code > material_issue_code
+			) {
+				frappe.throw({
+					title: "Process Skipping Check",
+					message: `You cannot move ahead. Please select status ${material_issue_code} and do the stock transfer if needed.`,
+				});
+			}
+			// =====================================================
+			// 🔵 CHECK WIP STOCK BEFORE MANUFACTURING (250)
+			// =====================================================
+
+			//     if (
+			//         order_status_code == material_issue_code &&
+			//         order_status_code < finish_code &&
+			//         !frm.doc.is_repair_
+			//     ) {
+
+			//         frappe.db.get_value(
+			//             "Company",
+			//             frm.doc.company,
+			//             [
+			//                 "default_wip_warehouse"
+			//             ]
+
+			//         ).then((company_res) => {
+
+			//             let company_data =
+			//                 company_res.message || {};
+
+			//             let target_warehouse =
+			//                 company_data.default_wip_warehouse;
+
+			//             // -------------------------------------------------
+			//             // VALIDATION
+			//             // -------------------------------------------------
+
+			//             if (!target_warehouse) {
+
+			//                 frappe.throw(`
+			//             <div>
+
+			//                 <b style="color:red;">
+			//                     Default WIP Warehouse is not configured
+			//                     for Company:
+			//                 </b>
+
+			//                 <br><br>
+
+			//                 <b>
+			//                     ${frm.doc.company}
+			//                 </b>
+
+			//             </div>
+			//         `);
+
+			//                 return;
+			//             }
+
+			//             frappe.call({
+			//                 method: "frappe.client.get_list",
+			//                 args: {
+			//                     doctype: "Work Order",
+			//                     filters: {
+			//                         sales_order: frm.doc.sales_order,
+			//                         status: "Not Started"
+			//                     },
+			//                     fields: [
+			//                         "name",
+			//                         "source_warehouse"
+			//                     ]
+			//                 }
 
-            //             }).then((wo_res) => {
+			//             }).then((wo_res) => {
 
-            //                 let work_orders =
-            //                     wo_res.message || [];
+			//                 let work_orders =
+			//                     wo_res.message || [];
 
-            //                 if (!work_orders.length) {
+			//                 if (!work_orders.length) {
 
-            //                     frappe.throw(
-            //                         "No Not Started Work Orders found."
-            //                     );
+			//                     frappe.throw(
+			//                         "No Not Started Work Orders found."
+			//                     );
 
-            //                 }
+			//                 }
 
-            //                 let insufficient_items = [];
-            //                 let item_map = {};
-            //                 let promises = [];
+			//                 let insufficient_items = [];
+			//                 let item_map = {};
+			//                 let promises = [];
 
-            //                 // -------------------------------------------------
-            //                 // LOOP WORK ORDERS
-            //                 // -------------------------------------------------
+			//                 // -------------------------------------------------
+			//                 // LOOP WORK ORDERS
+			//                 // -------------------------------------------------
 
-            //                 work_orders.forEach((wo) => {
+			//                 work_orders.forEach((wo) => {
 
-            //                     let work_order_promise = frappe.call({
-            //                         method: "frappe.client.get",
-            //                         args: {
-            //                             doctype: "Work Order",
-            //                             name: wo.name
-            //                         }
+			//                     let work_order_promise = frappe.call({
+			//                         method: "frappe.client.get",
+			//                         args: {
+			//                             doctype: "Work Order",
+			//                             name: wo.name
+			//                         }
 
-            //                     }).then((r) => {
+			//                     }).then((r) => {
 
-            //                         let work_order = r.message;
+			//                         let work_order = r.message;
 
-            //                         let item_promises = (
-            //                             work_order.required_items || []
-            //                         ).map((item) => {
+			//                         let item_promises = (
+			//                             work_order.required_items || []
+			//                         ).map((item) => {
 
-            //                             // =========================================
-            //                             // GET ITEM GROUP
-            //                             // =========================================
+			//                             // =========================================
+			//                             // GET ITEM GROUP
+			//                             // =========================================
 
-            //                             return frappe.db.get_value(
-            //                                 "Item",
-            //                                 item.item_code,
-            //                                 "item_group"
+			//                             return frappe.db.get_value(
+			//                                 "Item",
+			//                                 item.item_code,
+			//                                 "item_group"
 
-            //                             ).then((item_res) => {
+			//                             ).then((item_res) => {
 
-            //                                 let item_group =
-            //                                     item_res.message
-            //                                         ? item_res.message.item_group
-            //                                         : null;
+			//                                 let item_group =
+			//                                     item_res.message
+			//                                         ? item_res.message.item_group
+			//                                         : null;
 
-            //                                 if (!item_group) {
-            //                                     return;
-            //                                 }
+			//                                 if (!item_group) {
+			//                                     return;
+			//                                 }
 
-            //                                 // =========================================
-            //                                 // GET ITEM GROUP DOC
-            //                                 // =========================================
+			//                                 // =========================================
+			//                                 // GET ITEM GROUP DOC
+			//                                 // =========================================
 
-            //                                 return frappe.call({
-            //                                     method: "frappe.client.get",
-            //                                     args: {
-            //                                         doctype: "Item Group",
-            //                                         name: item_group
-            //                                     }
+			//                                 return frappe.call({
+			//                                     method: "frappe.client.get",
+			//                                     args: {
+			//                                         doctype: "Item Group",
+			//                                         name: item_group
+			//                                     }
 
-            //                                 }).then((ig_res) => {
+			//                                 }).then((ig_res) => {
 
-            //                                     let item_group_doc =
-            //                                         ig_res.message || {};
+			//                                     let item_group_doc =
+			//                                         ig_res.message || {};
 
-            //                                     let source_warehouse = null;
+			//                                     let source_warehouse = null;
 
-            //                                     // =========================================
-            //                                     // GET SOURCE WAREHOUSE
-            //                                     // =========================================
+			//                                     // =========================================
+			//                                     // GET SOURCE WAREHOUSE
+			//                                     // =========================================
 
-            //                                     (
-            //                                         item_group_doc.item_group_defaults || []
-            //                                     ).forEach((row) => {
+			//                                     (
+			//                                         item_group_doc.item_group_defaults || []
+			//                                     ).forEach((row) => {
 
+			//                                         source_warehouse = row.default_warehouse;
 
+			//                                     });
 
-            //                                         source_warehouse = row.default_warehouse;
+			//                                     // fallback
+			//                                     if (!source_warehouse) {
 
+			//                                         source_warehouse =
+			//                                             wo.source_warehouse;
 
-            //                                     });
+			//                                     }
 
-            //                                     // fallback
-            //                                     if (!source_warehouse) {
+			//                                     // =========================================
+			//                                     // CHECK STOCK
+			//                                     // =========================================
 
-            //                                         source_warehouse =
-            //                                             wo.source_warehouse;
+			//                                     return frappe.db.get_value(
+			//                                         "Bin",
+			//                                         {
+			//                                             item_code: item.item_code,
+			//                                             warehouse: target_warehouse
+			//                                         },
+			//                                         "actual_qty"
 
-            //                                     }
+			//                                     ).then((stock) => {
 
-            //                                     // =========================================
-            //                                     // CHECK STOCK
-            //                                     // =========================================
+			//                                         let available_qty =
+			//                                             stock.message
+			//                                                 ? stock.message.actual_qty || 0
+			//                                                 : 0;
 
-            //                                     return frappe.db.get_value(
-            //                                         "Bin",
-            //                                         {
-            //                                             item_code: item.item_code,
-            //                                             warehouse: target_warehouse
-            //                                         },
-            //                                         "actual_qty"
+			//                                         let required_qty =
+			//                                             item.required_qty || 0;
 
-            //                                     ).then((stock) => {
+			//                                         if (
+			//                                             available_qty <
+			//                                             required_qty
+			//                                         ) {
 
-            //                                         let available_qty =
-            //                                             stock.message
-            //                                                 ? stock.message.actual_qty || 0
-            //                                                 : 0;
+			//                                             let key =
+			//                                                 item.item_code;
 
-            //                                         let required_qty =
-            //                                             item.required_qty || 0;
+			//                                             // =========================================
+			//                                             // GROUP ITEMS
+			//                                             // =========================================
 
-            //                                         if (
-            //                                             available_qty <
-            //                                             required_qty
-            //                                         ) {
+			//                                             if (!item_map[key]) {
 
-            //                                             let key =
-            //                                                 item.item_code;
+			//                                                 item_map[key] = {
 
-            //                                             // =========================================
-            //                                             // GROUP ITEMS
-            //                                             // =========================================
+			//                                                     item_code:
+			//                                                         item.item_code,
 
-            //                                             if (!item_map[key]) {
+			//                                                     source_warehouse:
+			//                                                         source_warehouse || "-",
 
-            //                                                 item_map[key] = {
+			//                                                     target_warehouse:
+			//                                                         target_warehouse || "-",
 
-            //                                                     item_code:
-            //                                                         item.item_code,
+			//                                                     required_qty: 0,
 
-            //                                                     source_warehouse:
-            //                                                         source_warehouse || "-",
+			//                                                     available_qty:
+			//                                                         available_qty,
 
-            //                                                     target_warehouse:
-            //                                                         target_warehouse || "-",
+			//                                                     shortage_qty: 0
+			//                                                 };
 
-            //                                                     required_qty: 0,
+			//                                             }
 
-            //                                                     available_qty:
-            //                                                         available_qty,
+			//                                             item_map[key].required_qty +=
+			//                                                 required_qty;
 
-            //                                                     shortage_qty: 0
-            //                                                 };
+			//                                             item_map[key].shortage_qty =
+			//                                                 item_map[key].required_qty -
+			//                                                 available_qty;
 
-            //                                             }
+			//                                         }
 
-            //                                             item_map[key].required_qty +=
-            //                                                 required_qty;
+			//                                     });
 
-            //                                             item_map[key].shortage_qty =
-            //                                                 item_map[key].required_qty -
-            //                                                 available_qty;
+			//                                 });
 
-            //                                         }
+			//                             });
 
-            //                                     });
+			//                         });
 
-            //                                 });
+			//                         return Promise.all(item_promises);
 
-            //                             });
+			//                     });
 
-            //                         });
+			//                     promises.push(work_order_promise);
 
-            //                         return Promise.all(item_promises);
+			//                 });
 
-            //                     });
+			//                 Promise.all(promises).then(() => {
 
-            //                     promises.push(work_order_promise);
+			//                     let has_shortage = false;
+			//                     let item_rows = [];
 
-            //                 });
+			//                     Object.values(item_map).forEach((row) => {
 
-            //                 Promise.all(promises).then(() => {
+			//                         let status = "";
+			//                         let action = "";
 
-            //                     let has_shortage = false;
-            //                     let item_rows = [];
+			//                         if (row.shortage_qty > 0) {
 
-            //                     Object.values(item_map).forEach((row) => {
+			//                             has_shortage = true;
 
-            //                         let status = "";
-            //                         let action = "";
+			//                             status = `
+			//         <span style="
+			//             color: #dc3545;
+			//             font-weight: bold;
+			//             font-size: 12px;
+			//         ">
+			//             Insufficient
+			//         </span>
+			//     `;
 
-            //                         if (row.shortage_qty > 0) {
+			//                             action = `
+			//        <button
+			//             class="btn btn-xs btn-primary create-stock-entry"
+			//             data-item="${row.item_code}"
+			//             data-qty="${row.shortage_qty}"
+			//             data-source="${row.source_warehouse}"
+			//             data-target="${row.target_warehouse}"
+			//             style="
+			//                 white-space: nowrap;
+			//                 font-size: 11px;
+			//                 padding: 3px 6px;
+			//             "
+			//         >
+			//             Create
+			//         </button>
+			//     `;
 
-            //                             has_shortage = true;
+			//                         } else {
 
-            //                             status = `
-            //         <span style="
-            //             color: #dc3545;
-            //             font-weight: bold;
-            //             font-size: 12px;
-            //         ">
-            //             Insufficient
-            //         </span>
-            //     `;
+			//                             status = `
+			//         <span style="
+			//             color: #198754;
+			//             font-weight: bold;
+			//             font-size: 12px;
+			//         ">
+			//             In Stock
+			//         </span>
+			//     `;
 
-            //                             action = `
-            //        <button
-            //             class="btn btn-xs btn-primary create-stock-entry"
-            //             data-item="${row.item_code}"
-            //             data-qty="${row.shortage_qty}"
-            //             data-source="${row.source_warehouse}"
-            //             data-target="${row.target_warehouse}"
-            //             style="
-            //                 white-space: nowrap;
-            //                 font-size: 11px;
-            //                 padding: 3px 6px;
-            //             "
-            //         >
-            //             Create
-            //         </button>
-            //     `;
+			//                             action = `
+			//         <span style="
+			//             color: #198754;
+			//             font-size: 11px;
+			//         ">
+			//             —
+			//         </span>
+			//     `;
+			//                         }
 
-            //                         } else {
+			//                         item_rows.push(`
+			//     <tr>
 
-            //                             status = `
-            //         <span style="
-            //             color: #198754;
-            //             font-weight: bold;
-            //             font-size: 12px;
-            //         ">
-            //             In Stock
-            //         </span>
-            //     `;
+			//         <td style="word-break: break-word;">
+			//             ${row.item_code}
+			//         </td>
 
-            //                             action = `
-            //         <span style="
-            //             color: #198754;
-            //             font-size: 11px;
-            //         ">
-            //             —
-            //         </span>
-            //     `;
-            //                         }
+			//         <td style="word-break: break-word;">
+			//             ${row.source_warehouse}
+			//         </td>
 
+			//         <td style="word-break: break-word;">
+			//             ${row.target_warehouse}
+			//         </td>
 
-            //                         item_rows.push(`
-            //     <tr>
+			//         <td style="text-align: center;">
+			//             ${row.required_qty}
+			//         </td>
 
-            //         <td style="word-break: break-word;">
-            //             ${row.item_code}
-            //         </td>
+			//         <td style="text-align: center;">
+			//             ${row.available_qty}
+			//         </td>
 
-            //         <td style="word-break: break-word;">
-            //             ${row.source_warehouse}
-            //         </td>
+			//         <td style="text-align: center;">
+			//             ${row.shortage_qty}
+			//         </td>
 
-            //         <td style="word-break: break-word;">
-            //             ${row.target_warehouse}
-            //         </td>
+			//         <td style="text-align: center;">
+			//             ${status}
+			//         </td>
 
-            //         <td style="text-align: center;">
-            //             ${row.required_qty}
-            //         </td>
+			//         <td style="text-align: center;">
+			//             ${action}
+			//         </td>
 
-            //         <td style="text-align: center;">
-            //             ${row.available_qty}
-            //         </td>
+			//     </tr>
+			// `);
+			//                     });
 
-            //         <td style="text-align: center;">
-            //             ${row.shortage_qty}
-            //         </td>
+			//                     // =========================================
+			//                     // IF ANY ITEM HAS SHORTAGE
+			//                     // =========================================
 
-            //         <td style="text-align: center;">
-            //             ${status}
-            //         </td>
+			//                     //                     if (has_shortage) {
 
-            //         <td style="text-align: center;">
-            //             ${action}
-            //         </td>
+			//                     //                         frappe.throw(`
+			//                     //     <div style="
+			//                     //         width: 100%;
+			//                     //         max-width: 100%;
+			//                     //         box-sizing: border-box;
+			//                     //     ">
 
-            //     </tr>
-            // `);
-            //                     });
+			//                     //         <h4 style="
+			//                     //             color: #dc3545;
+			//                     //             margin-bottom: 10px;
+			//                     //         ">
+			//                     //             Raw Material Availability
+			//                     //         </h4>
 
+			//                     //         <p style="
+			//                     //             font-size: 13px;
+			//                     //             margin-bottom: 15px;
+			//                     //         ">
+			//                     //             Please transfer the insufficient raw materials
+			//                     //             to the WIP Warehouse.
+			//                     //         </p>
 
-            //                     // =========================================
-            //                     // IF ANY ITEM HAS SHORTAGE
-            //                     // =========================================
+			//                     //         <div style="
+			//                     //             width: 100%;
+			//                     //             overflow-x: auto;
+			//                     //         ">
 
-            //                     //                     if (has_shortage) {
+			//                     //             <table
+			//                     //                 class="table table-bordered"
+			//                     //                 style="
+			//                     //                     width: 100%;
+			//                     //                     table-layout: fixed;
+			//                     //                     font-size: 12px;
+			//                     //                     margin-bottom: 0;
+			//                     //                 "
+			//                     //             >
 
-            //                     //                         frappe.throw(`
-            //                     //     <div style="
-            //                     //         width: 100%;
-            //                     //         max-width: 100%;
-            //                     //         box-sizing: border-box;
-            //                     //     ">
+			//                     //                 <thead>
 
-            //                     //         <h4 style="
-            //                     //             color: #dc3545;
-            //                     //             margin-bottom: 10px;
-            //                     //         ">
-            //                     //             Raw Material Availability
-            //                     //         </h4>
+			//                     //                     <tr>
 
-            //                     //         <p style="
-            //                     //             font-size: 13px;
-            //                     //             margin-bottom: 15px;
-            //                     //         ">
-            //                     //             Please transfer the insufficient raw materials
-            //                     //             to the WIP Warehouse.
-            //                     //         </p>
+			//                     //                         <th style="width: 12%;">
+			//                     //                             Item
+			//                     //                         </th>
 
-            //                     //         <div style="
-            //                     //             width: 100%;
-            //                     //             overflow-x: auto;
-            //                     //         ">
+			//                     //                         <th style="width: 15%;">
+			//                     //                             Source
+			//                     //                         </th>
 
-            //                     //             <table
-            //                     //                 class="table table-bordered"
-            //                     //                 style="
-            //                     //                     width: 100%;
-            //                     //                     table-layout: fixed;
-            //                     //                     font-size: 12px;
-            //                     //                     margin-bottom: 0;
-            //                     //                 "
-            //                     //             >
+			//                     //                         <th style="width: 15%;">
+			//                     //                             Target
+			//                     //                         </th>
 
-            //                     //                 <thead>
+			//                     //                         <th style="width: 10%;">
+			//                     //                             Required
+			//                     //                         </th>
 
-            //                     //                     <tr>
+			//                     //                         <th style="width: 10%;">
+			//                     //                             Available
+			//                     //                         </th>
 
-            //                     //                         <th style="width: 12%;">
-            //                     //                             Item
-            //                     //                         </th>
+			//                     //                         <th style="width: 10%;">
+			//                     //                             Shortage
+			//                     //                         </th>
 
-            //                     //                         <th style="width: 15%;">
-            //                     //                             Source
-            //                     //                         </th>
+			//                     //                         <th style="width: 13%;">
+			//                     //                             Status
+			//                     //                         </th>
 
-            //                     //                         <th style="width: 15%;">
-            //                     //                             Target
-            //                     //                         </th>
+			//                     //                         <th style="width: 15%;">
+			//                     //                             Action
+			//                     //                         </th>
 
-            //                     //                         <th style="width: 10%;">
-            //                     //                             Required
-            //                     //                         </th>
+			//                     //                     </tr>
 
-            //                     //                         <th style="width: 10%;">
-            //                     //                             Available
-            //                     //                         </th>
+			//                     //                 </thead>
 
-            //                     //                         <th style="width: 10%;">
-            //                     //                             Shortage
-            //                     //                         </th>
+			//                     //                 <tbody>
 
-            //                     //                         <th style="width: 13%;">
-            //                     //                             Status
-            //                     //                         </th>
+			//                     //                     ${item_rows.join("")}
 
-            //                     //                         <th style="width: 15%;">
-            //                     //                             Action
-            //                     //                         </th>
+			//                     //                 </tbody>
 
-            //                     //                     </tr>
+			//                     //             </table>
 
-            //                     //                 </thead>
+			//                     //         </div>
 
-            //                     //                 <tbody>
+			//                     //     </div>
+			//                     // `);
 
-            //                     //                     ${item_rows.join("")}
+			//                     //                     }
 
-            //                     //                 </tbody>
+			//                     if (has_shortage) {
 
-            //                     //             </table>
+			//                         frappe.msgprint({
 
-            //                     //         </div>
+			//                             title: __("Raw Material Availability"),
 
-            //                     //     </div>
-            //                     // `);
+			//                             indicator: "red",
 
-            //                     //                     } 
+			//                             message: `
+			//     <div style="width: 100%;">
 
-            //                     if (has_shortage) {
+			//         <h4 style="
+			//             color: #dc3545;
+			//             margin-bottom: 10px;
+			//         ">
+			//             Raw Material Availability
+			//         </h4>
 
-            //                         frappe.msgprint({
+			//         <p>
+			//             Please transfer the insufficient raw materials
+			//             to the WIP Warehouse.
+			//         </p>
 
-            //                             title: __("Raw Material Availability"),
+			//         <div style="
+			//             width: 100%;
+			//             overflow-x: auto;
+			//         ">
 
-            //                             indicator: "red",
+			//             <table
+			//                 class="table table-bordered"
+			//                 style="
+			//                     width: 100%;
+			//                     table-layout: fixed;
+			//                     font-size: 12px;
+			//                 "
+			//             >
 
-            //                             message: `
-            //     <div style="width: 100%;">
+			//                 <thead>
+			//                     <tr>
+			//                         <th>Item</th>
+			//                         <th>Source</th>
+			//                         <th>Target</th>
+			//                         <th>Required</th>
+			//                         <th>Available</th>
+			//                         <th>Shortage</th>
+			//                         <th>Status</th>
+			//                         <th>Action</th>
+			//                     </tr>
+			//                 </thead>
 
-            //         <h4 style="
-            //             color: #dc3545;
-            //             margin-bottom: 10px;
-            //         ">
-            //             Raw Material Availability
-            //         </h4>
+			//                 <tbody>
+			//                     ${item_rows.join("")}
+			//                 </tbody>
 
-            //         <p>
-            //             Please transfer the insufficient raw materials
-            //             to the WIP Warehouse.
-            //         </p>
+			//             </table>
 
-            //         <div style="
-            //             width: 100%;
-            //             overflow-x: auto;
-            //         ">
+			//         </div>
 
-            //             <table
-            //                 class="table table-bordered"
-            //                 style="
-            //                     width: 100%;
-            //                     table-layout: fixed;
-            //                     font-size: 12px;
-            //                 "
-            //             >
+			//     </div>
+			// `
+			//                         });
 
-            //                 <thead>
-            //                     <tr>
-            //                         <th>Item</th>
-            //                         <th>Source</th>
-            //                         <th>Target</th>
-            //                         <th>Required</th>
-            //                         <th>Available</th>
-            //                         <th>Shortage</th>
-            //                         <th>Status</th>
-            //                         <th>Action</th>
-            //                     </tr>
-            //                 </thead>
+			//                         // =========================================
+			//                         // OPEN NEW STOCK ENTRY
+			//                         // =========================================
 
-            //                 <tbody>
-            //                     ${item_rows.join("")}
-            //                 </tbody>
+			//                         setTimeout(() => {
 
-            //             </table>
+			//                             $(".create-stock-entry")
+			//                                 .off("click")
+			//                                 .on("click", function () {
 
-            //         </div>
+			//                                     frappe.hide_msgprint();
 
-            //     </div>
-            // `
-            //                         });
+			//                                     frappe.new_doc("Stock Entry");
 
+			//                                 });
 
-            //                         // =========================================
-            //                         // OPEN NEW STOCK ENTRY
-            //                         // =========================================
+			//                         }, 100);
 
-            //                         setTimeout(() => {
+			//                         return;
+			//                     }
 
-            //                             $(".create-stock-entry")
-            //                                 .off("click")
-            //                                 .on("click", function () {
+			//                     else {
 
-            //                                     frappe.hide_msgprint();
+			//                         // =========================================
+			//                         // ALL ITEMS AVAILABLE
+			//                         // =========================================
 
-            //                                     frappe.new_doc("Stock Entry");
+			//                         let executed_status_list = [];
 
-            //                                 });
+			//                         if (frm.doc.executed_status) {
 
-            //                         }, 100);
+			//                             executed_status_list =
+			//                                 frm.doc.executed_status
+			//                                     .split(",")
+			//                                     .map(d => d.trim())
+			//                                     .filter(Boolean);
+			//                         }
 
+			//                         if (
+			//                             !executed_status_list.includes(
+			//                                 material_issue_status
+			//                             )
+			//                         ) {
 
-            //                         return;
-            //                     }
+			//                             executed_status_list.push(
+			//                                 material_issue_status
+			//                             );
+			//                         }
 
+			//                         frappe.msgprint({
 
-            //                     else {
+			//                             title: __("Raw Material Availability"),
 
-            //                         // =========================================
-            //                         // ALL ITEMS AVAILABLE
-            //                         // =========================================
+			//                             indicator: "green",
 
-            //                         let executed_status_list = [];
+			//                             message: `
 
-            //                         if (frm.doc.executed_status) {
+			//         <div style="width: 100%;">
 
-            //                             executed_status_list =
-            //                                 frm.doc.executed_status
-            //                                     .split(",")
-            //                                     .map(d => d.trim())
-            //                                     .filter(Boolean);
-            //                         }
+			//             <p style="
+			//                 color: #198754;
+			//                 font-weight: bold;
+			//                 margin-bottom: 15px;
+			//             ">
+			//                 ✓ All Raw Materials are available
+			//                 in the WIP Warehouse.
+			//             </p>
 
+			//             <table
+			//                 class="table table-bordered"
+			//                 style="
+			//                     width: 100%;
+			//                     table-layout: fixed;
+			//                     font-size: 13px;
+			//                 "
+			//             >
 
-            //                         if (
-            //                             !executed_status_list.includes(
-            //                                 material_issue_status
-            //                             )
-            //                         ) {
+			//                 <thead>
 
-            //                             executed_status_list.push(
-            //                                 material_issue_status
-            //                             );
-            //                         }
+			//                     <tr>
 
+			//                         <th>Item</th>
 
-            //                         frappe.msgprint({
+			//                         <th>Required</th>
 
-            //                             title: __("Raw Material Availability"),
+			//                         <th>Available</th>
 
-            //                             indicator: "green",
+			//                         <th>Shortage</th>
 
-            //                             message: `
+			//                         <th>Status</th>
 
-            //         <div style="width: 100%;">
+			//                     </tr>
 
-            //             <p style="
-            //                 color: #198754;
-            //                 font-weight: bold;
-            //                 margin-bottom: 15px;
-            //             ">
-            //                 ✓ All Raw Materials are available
-            //                 in the WIP Warehouse.
-            //             </p>
+			//                 </thead>
 
-            //             <table
-            //                 class="table table-bordered"
-            //                 style="
-            //                     width: 100%;
-            //                     table-layout: fixed;
-            //                     font-size: 13px;
-            //                 "
-            //             >
+			//                 <tbody>
 
-            //                 <thead>
+			//                     ${Object.values(item_map)
+			//                                     .map(row => `
 
-            //                     <tr>
+			//                             <tr>
 
-            //                         <th>Item</th>
+			//                                 <td style="
+			//                                     word-break: break-word;
+			//                                 ">
+			//                                     ${row.item_code}
+			//                                 </td>
 
-            //                         <th>Required</th>
+			//                                 <td style="
+			//                                     text-align: center;
+			//                                 ">
+			//                                     ${row.required_qty}
+			//                                 </td>
 
-            //                         <th>Available</th>
+			//                                 <td style="
+			//                                     text-align: center;
+			//                                 ">
+			//                                     ${row.available_qty}
+			//                                 </td>
 
-            //                         <th>Shortage</th>
+			//                                 <td style="
+			//                                     text-align: center;
+			//                                 ">
+			//                                     ${row.shortage_qty}
+			//                                 </td>
 
-            //                         <th>Status</th>
+			//                                 <td style="
+			//                                     text-align: center;
+			//                                     color: #198754;
+			//                                     font-weight: bold;
+			//                                 ">
+			//                                     In Stock
+			//                                 </td>
 
-            //                     </tr>
+			//                             </tr>
 
-            //                 </thead>
+			//                         `)
+			//                                     .join("")}
 
-            //                 <tbody>
+			//                 </tbody>
 
-            //                     ${Object.values(item_map)
-            //                                     .map(row => `
+			//             </table>
 
-            //                             <tr>
+			//         </div>
+			//     `,
 
-            //                                 <td style="
-            //                                     word-break: break-word;
-            //                                 ">
-            //                                     ${row.item_code}
-            //                                 </td>
+			//                             primary_action: {
 
-            //                                 <td style="
-            //                                     text-align: center;
-            //                                 ">
-            //                                     ${row.required_qty}
-            //                                 </td>
+			//                                 label: __("OK"),
 
-            //                                 <td style="
-            //                                     text-align: center;
-            //                                 ">
-            //                                     ${row.available_qty}
-            //                                 </td>
+			//                                 action() {
 
-            //                                 <td style="
-            //                                     text-align: center;
-            //                                 ">
-            //                                     ${row.shortage_qty}
-            //                                 </td>
+			//                                     frm.set_value(
+			//                                         "executed_status",
+			//                                         executed_status_list.join(", ")
+			//                                     );
 
-            //                                 <td style="
-            //                                     text-align: center;
-            //                                     color: #198754;
-            //                                     font-weight: bold;
-            //                                 ">
-            //                                     In Stock
-            //                                 </td>
+			//                                     frm.set_value(
+			//                                         "order_status",
+			//                                         material_issue_status
+			//                                     );
 
-            //                             </tr>
+			//                                     frm.save("Update");
 
-            //                         `)
-            //                                     .join("")}
+			//                                     frappe.hide_msgprint();
+			//                                 }
+			//                             }
+			//                         });
+			//                     }
 
-            //                 </tbody>
+			//                 });
 
-            //             </table>
+			//             });
 
-            //         </div>
-            //     `,
+			//         });
 
-            //                             primary_action: {
+			//         return;
+			//     }
 
-            //                                 label: __("OK"),
+			if (
+				order_status_code == material_issue_code &&
+				order_status_code < finish_code &&
+				!frm.doc.is_repair_
+			) {
+				frappe.db
+					.get_value("Company", frm.doc.company, ["default_wip_warehouse"])
+					.then((company_res) => {
+						let company_data = company_res.message || {};
 
-            //                                 action() {
+						let target_warehouse = company_data.default_wip_warehouse;
 
-            //                                     frm.set_value(
-            //                                         "executed_status",
-            //                                         executed_status_list.join(", ")
-            //                                     );
+						// -------------------------------------------------
+						// VALIDATION
+						// -------------------------------------------------
 
-            //                                     frm.set_value(
-            //                                         "order_status",
-            //                                         material_issue_status
-            //                                     );
-
-            //                                     frm.save("Update");
-
-            //                                     frappe.hide_msgprint();
-            //                                 }
-            //                             }
-            //                         });
-            //                     }
-
-            //                 });
-
-
-            //             });
-
-            //         });
-
-            //         return;
-            //     }
-
-            if (
-                order_status_code == material_issue_code &&
-                order_status_code < finish_code &&
-                !frm.doc.is_repair_
-            ) {
-
-                frappe.db.get_value(
-                    "Company",
-                    frm.doc.company,
-                    [
-                        "default_wip_warehouse"
-                    ]
-
-                ).then((company_res) => {
-
-                    let company_data =
-                        company_res.message || {};
-
-                    let target_warehouse =
-                        company_data.default_wip_warehouse;
-
-                    // -------------------------------------------------
-                    // VALIDATION
-                    // -------------------------------------------------
-
-                    if (!target_warehouse) {
-
-                        frappe.throw(`
+						if (!target_warehouse) {
+							frappe.throw(`
                 <div>
 
                     <b style="color:red;">
@@ -1089,333 +1028,249 @@ frappe.ui.form.on("Traveler", {
                 </div>
             `);
 
-                        return;
-                    }
+							return;
+						}
+
+						// -------------------------------------------------
+						// GET ALL NOT STARTED WORK ORDERS
+						// -------------------------------------------------
+
+						frappe
+							.call({
+								method: "frappe.client.get_list",
+								args: {
+									doctype: "Work Order",
+									filters: {
+										sales_order: frm.doc.sales_order,
+										status: "Not Started",
+									},
+									fields: ["name", "source_warehouse"],
+								},
+							})
+							.then((wo_res) => {
+								let work_orders = wo_res.message || [];
+
+								if (!work_orders.length) {
+									frappe.throw("No Not Started Work Orders found.");
+
+									return;
+								}
+
+								// -------------------------------------------------
+								// ITEM MAP
+								// -------------------------------------------------
+
+								let item_map = {};
+								let promises = [];
+
+								// -------------------------------------------------
+								// LOOP WORK ORDERS
+								// -------------------------------------------------
+
+								work_orders.forEach((wo) => {
+									let work_order_promise = frappe
+										.call({
+											method: "frappe.client.get",
+
+											args: {
+												doctype: "Work Order",
+												name: wo.name,
+											},
+										})
+										.then((r) => {
+											let work_order = r.message;
+
+											let item_promises = (
+												work_order.required_items || []
+											).map((item) => {
+												// =========================================
+												// GET ITEM GROUP
+												// =========================================
+
+												return frappe.db
+													.get_value(
+														"Item",
+
+														item.item_code,
+
+														"item_group"
+													)
+													.then((item_res) => {
+														let item_group = item_res.message
+															? item_res.message.item_group
+															: null;
+
+														if (!item_group) {
+															return;
+														}
+
+														// =========================================
+														// GET ITEM GROUP DOC
+														// =========================================
+
+														return frappe
+															.call({
+																method: "frappe.client.get",
+
+																args: {
+																	doctype: "Item Group",
+																	name: item_group,
+																},
+															})
+															.then((ig_res) => {
+																let item_group_doc =
+																	ig_res.message || {};
+
+																let source_warehouse = null;
+
+																// =========================================
+																// GET SOURCE WAREHOUSE
+																// =========================================
+
+																(
+																	item_group_doc.item_group_defaults ||
+																	[]
+																).forEach((row) => {
+																	if (row.default_warehouse) {
+																		source_warehouse =
+																			row.default_warehouse;
+																	}
+																});
+
+																// =========================================
+																// FALLBACK TO WORK ORDER SOURCE WAREHOUSE
+																// =========================================
+
+																if (!source_warehouse) {
+																	source_warehouse =
+																		wo.source_warehouse;
+																}
+
+																// =========================================
+																// GROUP ALL REQUIRED ITEMS
+																// =========================================
+
+																let key = item.item_code;
+
+																let required_qty = Number(
+																	item.required_qty || 0
+																);
+
+																// Create item entry if not exists
+
+																if (!item_map[key]) {
+																	item_map[key] = {
+																		item_code: item.item_code,
+
+																		source_warehouse:
+																			source_warehouse ||
+																			"-",
 
+																		target_warehouse:
+																			target_warehouse ||
+																			"-",
 
-                    // -------------------------------------------------
-                    // GET ALL NOT STARTED WORK ORDERS
-                    // -------------------------------------------------
+																		required_qty: 0,
 
-                    frappe.call({
-                        method: "frappe.client.get_list",
-                        args: {
-                            doctype: "Work Order",
-                            filters: {
-                                sales_order: frm.doc.sales_order,
-                                status: "Not Started"
-                            },
-                            fields: [
-                                "name",
-                                "source_warehouse"
-                            ]
-                        }
+																		available_qty: 0,
 
-                    }).then((wo_res) => {
+																		shortage_qty: 0,
+																	};
+																}
 
-                        let work_orders =
-                            wo_res.message || [];
+																// =========================================
+																// ADD REQUIREMENT FROM ALL WORK ORDERS
+																// =========================================
 
-                        if (!work_orders.length) {
+																item_map[key].required_qty +=
+																	required_qty;
+															});
+													});
+											});
 
-                            frappe.throw(
-                                "No Not Started Work Orders found."
-                            );
+											return Promise.all(item_promises);
+										});
 
-                            return;
-                        }
+									promises.push(work_order_promise);
+								});
 
+								// -------------------------------------------------
+								// WAIT FOR ALL WORK ORDERS
+								// -------------------------------------------------
 
-                        // -------------------------------------------------
-                        // ITEM MAP
-                        // -------------------------------------------------
+								Promise.all(promises)
 
-                        let item_map = {};
-                        let promises = [];
+									.then(() => {
+										// =========================================
+										// CHECK STOCK AFTER ALL REQUIREMENTS
+										// HAVE BEEN GROUPED
+										// =========================================
 
+										let stock_promises = Object.values(item_map).map((row) => {
+											return frappe.db
+												.get_value(
+													"Bin",
 
-                        // -------------------------------------------------
-                        // LOOP WORK ORDERS
-                        // -------------------------------------------------
+													{
+														item_code: row.item_code,
 
-                        work_orders.forEach((wo) => {
+														warehouse: target_warehouse,
+													},
 
-                            let work_order_promise = frappe.call({
+													"actual_qty"
+												)
+												.then((stock) => {
+													// =========================================
+													// AVAILABLE QTY
+													// =========================================
 
-                                method: "frappe.client.get",
+													row.available_qty = Number(
+														stock.message
+															? stock.message.actual_qty || 0
+															: 0
+													);
 
-                                args: {
-                                    doctype: "Work Order",
-                                    name: wo.name
-                                }
+													// =========================================
+													// CALCULATE SHORTAGE
+													// =========================================
 
-                            }).then((r) => {
+													row.shortage_qty = Math.max(
+														0,
 
-                                let work_order = r.message;
+														row.required_qty - row.available_qty
+													);
+												});
+										});
 
+										return Promise.all(stock_promises);
+									})
 
-                                let item_promises = (
-                                    work_order.required_items || []
-                                ).map((item) => {
+									.then(() => {
+										// =========================================
+										// CHECK IF ANY ITEM HAS SHORTAGE
+										// =========================================
 
+										let has_shortage = Object.values(item_map).some(
+											(row) => row.shortage_qty > 0
+										);
 
-                                    // =========================================
-                                    // GET ITEM GROUP
-                                    // =========================================
+										let item_rows = [];
 
-                                    return frappe.db.get_value(
+										// =========================================
+										// BUILD ITEM ROWS
+										// =========================================
 
-                                        "Item",
+										Object.values(item_map).forEach((row) => {
+											let status = "";
 
-                                        item.item_code,
+											let action = "";
 
-                                        "item_group"
+											// =========================================
+											// SHORTAGE
+											// =========================================
 
-                                    ).then((item_res) => {
-
-
-                                        let item_group =
-                                            item_res.message
-                                                ? item_res.message.item_group
-                                                : null;
-
-
-                                        if (!item_group) {
-                                            return;
-                                        }
-
-
-                                        // =========================================
-                                        // GET ITEM GROUP DOC
-                                        // =========================================
-
-                                        return frappe.call({
-
-                                            method: "frappe.client.get",
-
-                                            args: {
-                                                doctype: "Item Group",
-                                                name: item_group
-                                            }
-
-                                        }).then((ig_res) => {
-
-
-                                            let item_group_doc =
-                                                ig_res.message || {};
-
-
-                                            let source_warehouse = null;
-
-
-                                            // =========================================
-                                            // GET SOURCE WAREHOUSE
-                                            // =========================================
-
-                                            (
-                                                item_group_doc.item_group_defaults || []
-                                            ).forEach((row) => {
-
-                                                if (row.default_warehouse) {
-
-                                                    source_warehouse =
-                                                        row.default_warehouse;
-                                                }
-
-                                            });
-
-
-                                            // =========================================
-                                            // FALLBACK TO WORK ORDER SOURCE WAREHOUSE
-                                            // =========================================
-
-                                            if (!source_warehouse) {
-
-                                                source_warehouse =
-                                                    wo.source_warehouse;
-                                            }
-
-
-                                            // =========================================
-                                            // GROUP ALL REQUIRED ITEMS
-                                            // =========================================
-
-                                            let key =
-                                                item.item_code;
-
-
-                                            let required_qty =
-                                                Number(
-                                                    item.required_qty || 0
-                                                );
-
-
-                                            // Create item entry if not exists
-
-                                            if (!item_map[key]) {
-
-                                                item_map[key] = {
-
-                                                    item_code:
-                                                        item.item_code,
-
-                                                    source_warehouse:
-                                                        source_warehouse || "-",
-
-                                                    target_warehouse:
-                                                        target_warehouse || "-",
-
-                                                    required_qty: 0,
-
-                                                    available_qty: 0,
-
-                                                    shortage_qty: 0
-
-                                                };
-
-                                            }
-
-
-                                            // =========================================
-                                            // ADD REQUIREMENT FROM ALL WORK ORDERS
-                                            // =========================================
-
-                                            item_map[key].required_qty +=
-                                                required_qty;
-
-                                        });
-
-                                    });
-
-                                });
-
-
-                                return Promise.all(item_promises);
-
-                            });
-
-
-                            promises.push(
-                                work_order_promise
-                            );
-
-                        });
-
-
-                        // -------------------------------------------------
-                        // WAIT FOR ALL WORK ORDERS
-                        // -------------------------------------------------
-
-                        Promise.all(promises)
-
-                            .then(() => {
-
-
-                                // =========================================
-                                // CHECK STOCK AFTER ALL REQUIREMENTS
-                                // HAVE BEEN GROUPED
-                                // =========================================
-
-                                let stock_promises =
-                                    Object.values(item_map).map((row) => {
-
-
-                                        return frappe.db.get_value(
-
-                                            "Bin",
-
-                                            {
-                                                item_code:
-                                                    row.item_code,
-
-                                                warehouse:
-                                                    target_warehouse
-                                            },
-
-                                            "actual_qty"
-
-                                        ).then((stock) => {
-
-
-                                            // =========================================
-                                            // AVAILABLE QTY
-                                            // =========================================
-
-                                            row.available_qty =
-                                                Number(
-                                                    stock.message
-                                                        ? stock.message.actual_qty || 0
-                                                        : 0
-                                                );
-
-
-                                            // =========================================
-                                            // CALCULATE SHORTAGE
-                                            // =========================================
-
-                                            row.shortage_qty =
-                                                Math.max(
-
-                                                    0,
-
-                                                    row.required_qty -
-                                                    row.available_qty
-
-                                                );
-
-                                        });
-
-                                    });
-
-
-                                return Promise.all(
-                                    stock_promises
-                                );
-
-                            })
-
-
-                            .then(() => {
-
-
-                                // =========================================
-                                // CHECK IF ANY ITEM HAS SHORTAGE
-                                // =========================================
-
-                                let has_shortage =
-                                    Object.values(item_map).some(
-
-                                        row =>
-                                            row.shortage_qty > 0
-
-                                    );
-
-
-                                let item_rows = [];
-
-
-                                // =========================================
-                                // BUILD ITEM ROWS
-                                // =========================================
-
-                                Object.values(item_map).forEach((row) => {
-
-
-                                    let status = "";
-
-                                    let action = "";
-
-
-                                    // =========================================
-                                    // SHORTAGE
-                                    // =========================================
-
-                                    if (
-                                        row.shortage_qty > 0
-                                    ) {
-
-
-                                        status = `
+											if (row.shortage_qty > 0) {
+												status = `
                                 <span style="
                                     color: #dc3545;
                                     font-weight: bold;
@@ -1425,8 +1280,7 @@ frappe.ui.form.on("Traveler", {
                                 </span>
                             `;
 
-
-                                        action = `
+												action = `
                                  <a href="/app/stock-entry/new">
                                 <button
                                     class="btn btn-xs btn-primary create-stock-entry"
@@ -1448,19 +1302,13 @@ frappe.ui.form.on("Traveler", {
                                     Create
                                 </button>
                             `;
+											}
 
-
-                                    }
-
-
-                                    // =========================================
-                                    // IN STOCK
-                                    // =========================================
-
-                                    else {
-
-
-                                        status = `
+											// =========================================
+											// IN STOCK
+											// =========================================
+											else {
+												status = `
                                 <span style="
                                     color: #198754;
                                     font-weight: bold;
@@ -1470,8 +1318,7 @@ frappe.ui.form.on("Traveler", {
                                 </span>
                             `;
 
-
-                                        action = `
+												action = `
                                 <span style="
                                     color: #198754;
                                     font-size: 11px;
@@ -1479,15 +1326,13 @@ frappe.ui.form.on("Traveler", {
                                     —
                                 </span>
                             `;
+											}
 
-                                    }
+											// =========================================
+											// BUILD TABLE ROW
+											// =========================================
 
-
-                                    // =========================================
-                                    // BUILD TABLE ROW
-                                    // =========================================
-
-                                    item_rows.push(`
+											item_rows.push(`
 
                             <tr>
 
@@ -1549,27 +1394,19 @@ frappe.ui.form.on("Traveler", {
                             </tr>
 
                         `);
+										});
 
-                                });
+										// =========================================
+										// IF ANY ITEM HAS SHORTAGE
+										// =========================================
 
+										if (has_shortage) {
+											frappe.msgprint({
+												title: __("Raw Material Availability"),
 
-                                // =========================================
-                                // IF ANY ITEM HAS SHORTAGE
-                                // =========================================
+												indicator: "red",
 
-                                if (has_shortage) {
-
-
-                                    frappe.msgprint({
-
-                                        title:
-                                            __("Raw Material Availability"),
-
-                                        indicator:
-                                            "red",
-
-
-                                        message: `
+												message: `
 
                                 <div style="
                                     width: 100%;
@@ -1661,107 +1498,65 @@ frappe.ui.form.on("Traveler", {
 
                                 </div>
 
-                            `
+                            `,
+											});
 
-                                    });
+											// =========================================
+											// OPEN NEW STOCK ENTRY
+											// =========================================
 
+											setTimeout(() => {
+												$(".create-stock-entry")
+													.off("click")
 
-                                    // =========================================
-                                    // OPEN NEW STOCK ENTRY
-                                    // =========================================
+													.on("click", function () {
+														frappe.hide_msgprint();
 
-                                    setTimeout(() => {
+														frappe.new_doc("Stock Entry");
+													});
+											}, 100);
 
-                                        $(".create-stock-entry")
+											return;
+										}
 
-                                            .off("click")
+										// =========================================
+										// ALL ITEMS AVAILABLE
+										// =========================================
+										else {
+											let executed_status_list = [];
 
-                                            .on(
-                                                "click",
-                                                function () {
+											if (frm.doc.executed_status) {
+												executed_status_list = frm.doc.executed_status
 
+													.split(",")
 
-                                                    frappe.hide_msgprint();
+													.map((d) => d.trim())
 
+													.filter(Boolean);
+											}
 
-                                                    frappe.new_doc(
-                                                        "Stock Entry"
-                                                    );
+											// =========================================
+											// ADD MATERIAL ISSUE STATUS
+											// =========================================
 
-                                                }
-                                            );
+											if (
+												!executed_status_list.includes(
+													material_issue_status
+												)
+											) {
+												executed_status_list.push(material_issue_status);
+											}
 
-                                    }, 100);
+											// =========================================
+											// SHOW SUCCESS MESSAGE
+											// =========================================
 
+											frappe.msgprint({
+												title: __("Raw Material Availability"),
 
-                                    return;
+												indicator: "green",
 
-                                }
-
-
-                                // =========================================
-                                // ALL ITEMS AVAILABLE
-                                // =========================================
-
-                                else {
-
-
-                                    let executed_status_list = [];
-
-
-                                    if (
-                                        frm.doc.executed_status
-                                    ) {
-
-                                        executed_status_list =
-                                            frm.doc.executed_status
-
-                                                .split(",")
-
-                                                .map(
-                                                    d => d.trim()
-                                                )
-
-                                                .filter(
-                                                    Boolean
-                                                );
-
-                                    }
-
-
-                                    // =========================================
-                                    // ADD MATERIAL ISSUE STATUS
-                                    // =========================================
-
-                                    if (
-
-                                        !executed_status_list.includes(
-                                            material_issue_status
-                                        )
-
-                                    ) {
-
-                                        executed_status_list.push(
-                                            material_issue_status
-                                        );
-
-                                    }
-
-
-                                    // =========================================
-                                    // SHOW SUCCESS MESSAGE
-                                    // =========================================
-
-                                    frappe.msgprint({
-
-                                        title:
-                                            __("Raw Material Availability"),
-
-                                        indicator:
-                                            "green",
-
-
-                                        message: `
+												message: `
 
                                 <div style="
                                     width: 100%;
@@ -1825,7 +1620,8 @@ frappe.ui.form.on("Traveler", {
 
                                             ${Object.values(item_map)
 
-                                                .map(row => `
+												.map(
+													(row) => `
 
                                                     <tr>
 
@@ -1883,11 +1679,10 @@ frappe.ui.form.on("Traveler", {
 
                                                     </tr>
 
-                                                `)
+                                                `
+												)
 
-                                                .join("")
-
-                                            }
+												.join("")}
 
 
                                         </tbody>
@@ -1899,142 +1694,120 @@ frappe.ui.form.on("Traveler", {
 
                             `,
 
+												primary_action: {
+													label: __("OK"),
 
-                                        primary_action: {
+													action() {
+														frm.set_value(
+															"executed_status",
 
-                                            label:
-                                                __("OK"),
+															executed_status_list.join(", ")
+														);
 
+														frm.set_value(
+															"order_status",
 
-                                            action() {
+															material_issue_status
+														);
 
+														frm.save("Update");
 
-                                                frm.set_value(
+														frappe.hide_msgprint();
+													},
+												},
+											});
+										}
+									});
+							});
+					});
 
-                                                    "executed_status",
+				return;
+			}
 
-                                                    executed_status_list.join(", ")
+			// =====================================================
+			// 🟢 EXECUTE MANUFACTURING (260)
+			// =====================================================
+			if (order_status === finish_status && !is_finish_done) {
+				// Skip Work Order creation for Repair
+				if (frm.doc.is_repair_) {
+					executed.push(finish_status);
 
-                                                );
+					frappe.msgprint("Repair Traveler: Work Order skipped.");
 
+					frappe.db
+						.set_value("Traveler", frm.doc.name, {
+							executed_status: executed.join(", "),
+							order_status: finish_status,
+						})
+						.then(() => frm.reload_doc());
 
-                                                frm.set_value(
+					return;
+				}
 
-                                                    "order_status",
-
-                                                    material_issue_status
-
-                                                );
-
-
-                                                frm.save(
-                                                    "Update"
-                                                );
-
-
-                                                frappe.hide_msgprint();
-
-                                            }
-
-                                        }
-
-                                    });
-
-                                }
-
-                            });
-
-                    });
-
-                });
-
-                return;
-            }
-
-
-
-            // =====================================================
-            // 🟢 EXECUTE MANUFACTURING (260)
-            // =====================================================
-            if (order_status === finish_status && !is_finish_done) {
-
-                // Skip Work Order creation for Repair
-                if (frm.doc.is_repair_) {
-
-                    executed.push(finish_status);
-
-                    frappe.msgprint("Repair Traveler: Work Order skipped.");
-
-                    frappe.db.set_value("Traveler", frm.doc.name, {
-                        executed_status: executed.join(", "),
-                        order_status: finish_status
-                    }).then(() => frm.reload_doc());
-
-                    return;
-                }
-
-                frappe.confirm(
-                    `
+				frappe.confirm(
+					`
                     Proceed with manufacturing?<br><br>
                     • Stock Entry will be created<br>
                     • Work Orders completed
                     `,
-                    function () {
+					function () {
+						frappe
+							.call({
+								method: "sunbadge.sunbadge.api.api.auto_create_stockentry",
+								args: { traveler_name: frm.doc.name },
+								freeze: true,
+							})
+							.then(() => {
+								executed.push(finish_status);
 
-                        frappe.call({
-                            method: "sunbadge.sunbadge.api.api.auto_create_stockentry",
-                            args: { traveler_name: frm.doc.name },
-                            freeze: true
-                        }).then(() => {
+								frappe.msgprint("Manufacturing completed.");
 
-                            executed.push(finish_status);
+								frappe.db
+									.set_value("Traveler", frm.doc.name, {
+										executed_status: executed.join(", "),
+										order_status: finish_status,
+									})
+									.then(() => frm.reload_doc());
+							});
+					}
+				);
 
-                            frappe.msgprint("Manufacturing completed.");
+				return;
+			}
 
-                            frappe.db.set_value("Traveler", frm.doc.name, {
-                                executed_status: executed.join(", "),
-                                order_status: finish_status
-                            }).then(() => frm.reload_doc());
-                        });
-                    }
-                );
-
-                return;
-            }
-
-            // =====================================================
-            // 🟣 EXECUTE INVOICE (280)
-            // =====================================================
-            if (order_status === invoice_status && !is_invoice_done) {
-
-                frappe.confirm(
-                    `
+			// =====================================================
+			// 🟣 EXECUTE INVOICE (280)
+			// =====================================================
+			if (order_status === invoice_status && !is_invoice_done) {
+				frappe.confirm(
+					`
                     Proceed with Sales Invoice?<br><br>
                     • Invoice will be created
                     `,
-                    function () {
+					function () {
+						frappe
+							.call({
+								method: "sunbadge.sunbadge.api.api.create_sales_invoice",
+								args: { traveler_name: frm.doc.name },
+								freeze: true,
+							})
+							.then((r) => {
+								executed.push(invoice_status);
 
-                        frappe.call({
-                            method: "sunbadge.sunbadge.api.api.create_sales_invoice",
-                            args: { traveler_name: frm.doc.name },
-                            freeze: true
-                        }).then((r) => {
+								frappe.msgprint(r.message.message);
 
-                            executed.push(invoice_status);
+								frappe.db
+									.set_value("Traveler", frm.doc.name, {
+										executed_status: executed.join(", "),
+										order_status: invoice_status,
+									})
+									.then(() => frm.reload_doc());
+							});
+					}
+				);
 
-                            frappe.msgprint(r.message.message);
-
-                            frappe.db.set_value("Traveler", frm.doc.name, {
-                                executed_status: executed.join(", "),
-                                order_status: invoice_status
-                            }).then(() => frm.reload_doc());
-                        });
-                    }
-                );
-
-                return;
-            }
-
-        });
-    }
+				return;
+			}
+		});
+	},
 });

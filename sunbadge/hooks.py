@@ -44,22 +44,22 @@ app_license = "mit"
 
 # include js in doctype views
 doctype_js = {
-    		"Lead" : "public/js/lead.js",
-            "BOM":"public/js/bom.js",
-            "Die Database":"public/js/die_database.js",
-            "Quotation":"public/js/quotation.js",
-            "Sales Order":"public/js/sales_order.js",
-            "Customer": [
-				"public/js/custom_address_and_contact.js",
-				"public/js/customer.js",
-			],
-            "Sales Invoice":"public/js/sales_invoice.js",
-               }
+	"Lead": "public/js/lead.js",
+	"BOM": "public/js/bom.js",
+	"Die Database": "public/js/die_database.js",
+	"Quotation": "public/js/quotation.js",
+	"Sales Order": "public/js/sales_order.js",
+	"Customer": [
+		"public/js/custom_address_and_contact.js",
+		"public/js/customer.js",
+	],
+	"Sales Invoice": "public/js/sales_invoice.js",
+}
 
 
 doctype_list_js = {
-	"Traveler" : "public/js/traveler_list.js",
-	"Sales Order" : "public/js/sales_order_list.js",
+	"Traveler": "public/js/traveler_list.js",
+	"Sales Order": "public/js/sales_order_list.js",
 }
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
@@ -148,26 +148,14 @@ doctype_list_js = {
 # ---------------
 # Hook on document methods and events
 
-fixtures = [
-    {	"dt": "Order Status"	},
-    {
-        "dt": "Custom Icon",
-        "filters": [["name", "=", "sunbadge"]]
-    }
-]
+fixtures = [{"dt": "Order Status"}, {"dt": "Custom Icon", "filters": [["name", "=", "sunbadge"]]}]
 
 doc_events = {
-    
 	"Traveler": {
 		"on_submit": "sunbadge.sunbadge.api.api.auto_manufacture_from_traveler",
 	},
-	"Sales Order": {
-			"on_submit": "sunbadge.sunbadge.api.api.create_traveler_order"
-	},
- "Communication": {
-		"after_insert": "sunbadge.sunbadge.api.api.notify_user_for_receival_of_email"
-  }
- 
+	"Sales Order": {"on_submit": "sunbadge.sunbadge.api.api.create_traveler_order"},
+	"Communication": {"after_insert": "sunbadge.sunbadge.api.api.notify_user_for_receival_of_email"},
 }
 
 # Scheduled Tasks
@@ -279,4 +267,3 @@ doc_events = {
 # ------------
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
-
